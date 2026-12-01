@@ -415,16 +415,18 @@ export const ARTISTS_DIRECTORY = [
     avatar: '/images/nail-1.jpg',
     bio: 'Specialising in natural nail health, structured Builder Gel overlays, gel extensions and bespoke nail art.',
     active: true,
-
+    breakStart: '13:00',
+    breakEnd: '13:45',
   },
   {
     id: 'staff-2',
-    name: 'Samira facial Artist',
-    role: 'facial Specialist',
-    specialtyCategory: 'facials',
-    avatar: '/images/facials-1.jpg',
+    name: 'Elena Beauty Artist',
+    role: 'Senior Nail & Pedicure Specialist',
+    specialtyCategory: 'nails',
+    avatar: '/images/nail-2.jpg',
     bio: 'Dedicated to luxury spa pedicures, precision Russian cuticle care and timeless natural manicures.',
     active: true,
-
+    breakStart: '14:00',
+    breakEnd: '14:45',
   },
 ];
