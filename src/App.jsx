@@ -98,9 +98,9 @@ useEffect(() => {
     }
   }, [currentUser]);
 
-  const [bookingServiceId, setBookingServiceId] = useState(INITIAL_SERVICES[0].id);
+  const [bookingServiceId, setBookingServiceId] = useState(INITIAL_SERVICES.id);
   const [staffList, setStaffList] = useState(ARTISTS_DIRECTORY);
-  const [bookingStaffId, setBookingStaffId] = useState(ARTISTS_DIRECTORY[0].id);
+  const [bookingStaffId, setBookingStaffId] = useState(ARTISTS_DIRECTORY.id);
   const [bookingNotes, setBookingNotes] = useState('');
     const [staffBlocks, setStaffBlocks] = useState(() => {
     const saved = localStorage.getItem('webhazel_staff_blocks_v1');
