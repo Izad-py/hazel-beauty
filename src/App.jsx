@@ -98,6 +98,9 @@ useEffect(() => {
     }
   }, [currentUser]);
 
+    const [bookingCategoryId, setBookingCategoryId] = useState('nails');
+ 
+
   const [bookingServiceId, setBookingServiceId] = useState(INITIAL_SERVICES[0].id);
   const [staffList, setStaffList] = useState(ARTISTS_DIRECTORY);
   const [bookingStaffId, setBookingStaffId] = useState(ARTISTS_DIRECTORY[0].id);
@@ -160,11 +163,23 @@ useEffect(() => {
   };
 
   const startBookingForService = (serviceId) => {
+      
+    
+    {
+    const targetSvc = services.find((s) => s.id === serviceId);
+    if (targetSvc) setBookingCategoryId(targetSvc.categoryId);
     setBookingServiceId(serviceId);
     setBookingTime('');
     setBookingFeedback({ type: '', text: '' });
     navigate('book');
-  };const getAvailableSlots = (dateStr, serviceId, staffId) => {
+  };
+
+    setBookingServiceId(serviceId);
+    setBookingTime('');
+    setBookingFeedback({ type: '', text: '' });
+    navigate('book');
+  };
+  const getAvailableSlots = (dateStr, serviceId, staffId) => {
     if (!dateStr) return [];
     const dateObj = new Date(dateStr + 'T12:00:00');
     const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -730,132 +745,182 @@ useEffect(() => {
             <h1>Book Your Appointment</h1>
             <p>Select your preferred treatment, artist, date and time. Opening 25% discount is automatically calculated.</p>
           </div>
-          <div className="booking-container">
+  
+            <div className="booking-container">
             <div>
+              {/* مرحله ۱: انتخاب شاخه اصلی خدمات (Nails, Facials, etc.) */}
               <div className="booking-step-card">
-                <h2 className="booking-step-title">1. Select Treatment</h2>
-                {services
-                  .filter((s) => s.active && s.bookable)
-                  .map((s) => {
-                    const disc = calculateDiscountedPrice(s.basePrice, promo);
-                    return (
-                      <div
-                        key={s.id}
-                        className={`service-select-row ${bookingServiceId === s.id ? 'selected' : ''}`}
-                        onClick={() => {
-                          setBookingServiceId(s.id);
-                          setBookingTime('');
-                        }}
-                      >
-                        <div>
-                          <strong style={{ display: 'block', fontSize: '15px' }}>{s.name}</strong>
-                          <span style={{ fontSize: '12px', color: 'var(--text-taupe)' }}>
-                            {s.durationDisplay} • {s.shortDesc}
-                          </span>
-                        </div>
-                        <div style={{ textAlign: 'right', minWidth: '80px' }}>
-                          {disc < s.basePrice && (
-                            <span className="price-old" style={{ display: 'block' }}>
-                              £{s.basePrice}
-                            </span>
-                          )}
-                          <strong style={{ fontSize: '16px' }}>£{disc}</strong>
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
-
-              <div className="booking-step-card">
-                <h2 className="booking-step-title">2. Choose Your Artist</h2>
-                <p style={{ fontSize: '13px', color: 'var(--text-taupe)', marginTop: 0 }}>
-                  Select your preferred specialist for {selectedBookingService.name}:
-                </p>
-                <div className="artist-grid">
-                  {staffList
-                    .filter(
-                      (st) =>
-                        st.active &&
-                        st.specialtyCategory === selectedBookingService.categoryId
-                    )
-                    .map((artist) => (
-                      <div
-                        key={artist.id}
-                        className={`artist-circle-card ${bookingStaffId === artist.id ? 'selected' : ''}`}
-                        onClick={() => {
-                          setBookingStaffId(artist.id);
-                          setBookingTime('');
-                        }}
-                      >
-                        <div className="artist-avatar-ring">
-                          <img src={artist.avatar} alt={artist.name} />
-                        </div>
-                        <span className="artist-name-label">{artist.name}</span>
-                        <span className="artist-role-label">{artist.role}</span>
-                      </div>
-                    ))}
+                <h2 className="booking-step-title">1. Select Service Category</h2>
+                <div className="category-pills" style={{ justifyContent: 'flex-start', marginBottom: 0 }}>
+                  {SERVICE_CATEGORIES.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      className={`category-pill ${bookingCategoryId === cat.id ? 'active' : ''}`}
+                      onClick={() => {
+                        setBookingCategoryId(cat.id);
+                        const firstArtist = staffList.find(
+                          (st) => st.active && st.specialtyCategory === cat.id
+                        );
+                        if (firstArtist) setBookingStaffId(firstArtist.id);
+                        const firstSvc = services.find(
+                          (s) => s.active && s.bookable && s.categoryId === cat.id
+                        );
+                        if (firstSvc) setBookingServiceId(firstSvc.id);
+                        setBookingTime('');
+                      }}
+                    >
+                      {cat.name}
+                    </button>
+                  ))}
                 </div>
               </div>
 
-              <div className="booking-step-card">
-                <h2 className="booking-step-title">3. Choose Date &amp; Available Time</h2>
-                <div className="form-group">
-                  <label>Preferred Date (Europe/London)</label>
-                  <input
-                    type="date"
-                    className="form-input"
-                    min={new Date().toISOString().slice(0, 10)}
-                    value={bookingDate}
-                    onChange={(e) => {
-                      setBookingDate(e.target.value);
-                      setBookingTime('');
-                    }}
-                  />
-                </div>
-
-                <label
-                  style={{
-                    display: 'block',
-                    fontSize: '12px',
-                    letterSpacing: '0.08em',
-                    textTransform: 'uppercase',
-                    color: 'var(--text-taupe)',
-                    marginBottom: '8px',
-                  }}
-                >
-                  Available Time Slots
-                </label>
-                {availableSlots.length === 0 ? (
-                  <p style={{ color: 'var(--text-taupe)', fontSize: '14px' }}>
-                    No slots available on this date. Please choose another day within salon opening hours.
+              {SERVICE_CATEGORIES.find((c) => c.id === bookingCategoryId)?.status === 'coming_soon' ? (
+                <div className="coming-soon-panel" style={{ margin: 0 }}>
+                  <span className="coming-soon-badge">Coming Soon</span>
+                  <h2 style={{ fontSize: '32px', margin: '0 0 12px' }}>
+                    {SERVICE_CATEGORIES.find((c) => c.id === bookingCategoryId)?.name}
+                  </h2>
+                  <p style={{ color: 'var(--text-taupe)', lineHeight: '1.8', marginBottom: '20px' }}>
+                    {SERVICE_CATEGORIES.find((c) => c.id === bookingCategoryId)?.description}
                   </p>
-                ) : (
-                  <div className="slots-grid">
-                    {availableSlots.map((slot) => (
-                      <button
-                        key={slot}
-                        type="button"
-                        className={`slot-btn ${bookingTime === slot ? 'selected' : ''}`}
-                        onClick={() => setBookingTime(slot)}
-                      >
-                        {slot}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                <div className="form-group" style={{ marginTop: '22px' }}>
-                  <label>Notes for Your Artist (Optional)</label>
-                  <textarea
-                    rows="2"
-                    className="form-input"
-                    placeholder="e.g., Need existing gel removal, preferred colour or delicate nail notes..."
-                    value={bookingNotes}
-                    onChange={(e) => setBookingNotes(e.target.value)}
-                  />
+                  <button
+                    type="button"
+                    className="btn-outline"
+                    onClick={() => setBookingCategoryId('nails')}
+                  >
+                    Switch to Nail Treatments
+                  </button>
                 </div>
-              </div>
+              ) : (
+                <>
+                  {/* مرحله ۲: انتخاب پرسنل (Choose Your Artist) */}
+                  <div className="booking-step-card">
+                    <h2 className="booking-step-title">2. Choose Your Artist</h2>
+                    <p style={{ fontSize: '13px', color: 'var(--text-taupe)', marginTop: 0 }}>
+                      Select your preferred specialist:
+                    </p>
+                    <div className="artist-grid">
+                      {staffList
+                        .filter((st) => st.active && st.specialtyCategory === bookingCategoryId)
+                        .map((artist) => (
+                          <div
+                            key={artist.id}
+                            className={`artist-circle-card ${bookingStaffId === artist.id ? 'selected' : ''}`}
+                            onClick={() => {
+                              setBookingStaffId(artist.id);
+                              setBookingTime('');
+                            }}
+                          >
+                            <div className="artist-avatar-ring">
+                              <img src={artist.avatar} alt={artist.name} />
+                            </div>
+                            <span className="artist-name-label">{artist.name}</span>
+                            <span className="artist-role-label">{artist.role}</span>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+
+                  {/* مرحله ۳: انتخاب نوع دقیق خدمت (Select Treatment) */}
+                  <div className="booking-step-card">
+                    <h2 className="booking-step-title">3. Select Treatment</h2>
+                    {services
+                      .filter((s) => s.active && s.bookable && s.categoryId === bookingCategoryId)
+                      .map((s) => {
+                        const disc = calculateDiscountedPrice(s.basePrice, promo);
+                        return (
+                          <div
+                            key={s.id}
+                            className={`service-select-row ${bookingServiceId === s.id ? 'selected' : ''}`}
+                            onClick={() => {
+                              setBookingServiceId(s.id);
+                              setBookingTime('');
+                            }}
+                          >
+                            <div>
+                              <strong style={{ display: 'block', fontSize: '15px' }}>{s.name}</strong>
+                              <span style={{ fontSize: '12px', color: 'var(--text-taupe)' }}>
+                                {s.durationDisplay} • {s.shortDesc}
+                              </span>
+                            </div>
+                            <div style={{ textAlign: 'right', minWidth: '80px' }}>
+                              {disc < s.basePrice && (
+                                <span className="price-old" style={{ display: 'block' }}>
+                                  £{s.basePrice}
+                                </span>
+                              )}
+                              <strong style={{ fontSize: '16px' }}>£{disc}</strong>
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+
+                  {/* مرحله ۴: انتخاب تاریخ و ساعت آزاد آرتیست */}
+                  <div className="booking-step-card">
+                    <h2 className="booking-step-title">4. Choose Date &amp; Available Time</h2>
+                    <div className="form-group">
+                      <label>Preferred Date (Europe/London)</label>
+                      <input
+                        type="date"
+                        className="form-input"
+                        min={new Date().toISOString().slice(0, 10)}
+                        value={bookingDate}
+                        onChange={(e) => {
+                          setBookingDate(e.target.value);
+                          setBookingTime('');
+                        }}
+                      />
+                    </div>
+
+                    <label
+                      style={{
+                        display: 'block',
+                        fontSize: '12px',
+                        letterSpacing: '0.08em',
+                        textTransform: 'uppercase',
+                        color: 'var(--text-taupe)',
+                        marginBottom: '8px',
+                      }}
+                    >
+                      Available Time Slots
+                    </label>
+                    {availableSlots.length === 0 ? (
+                      <p style={{ color: 'var(--text-taupe)', fontSize: '14px' }}>
+                        No slots available on this date. Please choose another day within salon opening hours.
+                      </p>
+                    ) : (
+                      <div className="slots-grid">
+                        {availableSlots.map((slot) => (
+                          <button
+                            key={slot}
+                            type="button"
+                            className={`slot-btn ${bookingTime === slot ? 'selected' : ''}`}
+                            onClick={() => setBookingTime(slot)}
+                          >
+                            {slot}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="form-group" style={{ marginTop: '22px' }}>
+                      <label>Notes for Your Artist (Optional)</label>
+                      <textarea
+                        rows="2"
+                        className="form-input"
+                        placeholder="e.g., Need existing gel removal, preferred colour or delicate nail notes..."
+                        value={bookingNotes}
+                        onChange={(e) => setBookingNotes(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
+
 
             <aside className="booking-summary-box">
               <p className="eyebrow">Appointment Summary</p>
