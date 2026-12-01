@@ -177,17 +177,18 @@ useEffect(() => {
 
 
 
-    const toMinutes = (hhmm) => {
+        const toMinutes = (hhmm) => {
+      if (!hhmm || typeof hhmm !== 'string') return 0;
       const [h, m] = hhmm.split(':').map(Number);
       return h * 60 + m;
     };
     const toHHMM = (mins) =>
       `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
 
-    const openMin = toMinutes(daySchedule.open);
-    const closeMin = toMinutes(daySchedule.close);
-    const breakStartMin = toMinutes(staff.breakStart);
-    const breakEndMin = toMinutes(staff.breakEnd);
+    const openMin = toMinutes(daySchedule.open || '09:00');
+    const closeMin = toMinutes(daySchedule.close || '18:00');
+    const breakStartMin = toMinutes(staff?.breakStart || '13:00');
+    const breakEndMin = toMinutes(staff?.breakEnd || '13:45');
 
     const existingForDay = bookings.filter(
       (b) => b.date === dateStr && b.staffId === staff.id && b.status !== 'cancelled'
