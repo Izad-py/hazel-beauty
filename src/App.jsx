@@ -8,6 +8,7 @@ import {
   INITIAL_STAFF,
   GALLERY_ITEMS,
     HERO_SLIDES,
+    ARTISTS_DIRECTORY,
   calculateDiscountedPrice,
 } from './data/hazelData';
 
@@ -98,13 +99,44 @@ useEffect(() => {
   }, [currentUser]);
 
   const [bookingServiceId, setBookingServiceId] = useState(INITIAL_SERVICES[0].id);
-  const [bookingStaffId] = useState(INITIAL_STAFF[0].id);
+  const [staffList, setStaffList] = useState(ARTISTS_DIRECTORY);
+  const [bookingStaffId, setBookingStaffId] = useState(ARTISTS_DIRECTORY[0].id);
+  const [bookingNotes, setBookingNotes] = useState('');
+    const [staffBlocks, setStaffBlocks] = useState(() => {
+    const saved = localStorage.getItem('webhazel_staff_blocks_v1');
+    return saved ? JSON.parse(saved) : [];
+  });
+  const [activityLogs, setActivityLogs] = useState(() => {
+    const saved = localStorage.getItem('webhazel_logs_v1');
+    return saved ? JSON.parse(saved) : [];
+  });
+  const [blockForm, setBlockForm] = useState({ date: '', startTime: '10:00', endTime: '12:00', reason: '' });
+  const [rescheduleTarget, setRescheduleTarget] = useState({ id: '', date: '', time: '' });
+
+  useEffect(() => {
+    localStorage.setItem('webhazel_staff_blocks_v1', JSON.stringify(staffBlocks));
+  }, [staffBlocks]);
+
+  useEffect(() => {
+    localStorage.setItem('webhazel_logs_v1', JSON.stringify(activityLogs));
+  }, [activityLogs]);
+
+  const addNotificationLog = (message) => {
+    const entry = {
+      id: Date.now(),
+      time: new Date().toLocaleString('en-GB', { timeZone: 'Europe/London' }),
+      message,
+    };
+    setActivityLogs((prev) => [entry, ...prev]);
+  };
+
   const [bookingDate, setBookingDate] = useState(() => {
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
     return tomorrow.toISOString().slice(0, 10);
   });
   const [bookingTime, setBookingTime] = useState('');
+
   const [bookingFeedback, setBookingFeedback] = useState({ type: '', text: '' });
 
   const [authMode, setAuthMode] = useState('login');
@@ -141,7 +173,9 @@ useEffect(() => {
 
     const service = services.find((s) => s.id === serviceId);
     const duration = service ? service.durationMinutes : 45;
-    const staff = INITIAL_STAFF.find((st) => st.id === staffId) || INITIAL_STAFF[0];
+    const staff = staffList.find((st) => st.id === staffId) || staffList[0];
+
+
 
     const toMinutes = (hhmm) => {
       const [h, m] = hhmm.split(':').map(Number);
@@ -158,11 +192,21 @@ useEffect(() => {
     const existingForDay = bookings.filter(
       (b) => b.date === dateStr && b.staffId === staff.id && b.status !== 'cancelled'
     );
-
+     
+     const blocksForDay = staffBlocks.filter(
+      (blk) => blk.date === dateStr && blk.staffId === staff.id
+    );
     const slots = [];
     for (let t = openMin; t + duration <= closeMin; t += 30) {
       const endT = t + duration;
       if (t < breakEndMin && endT > breakStartMin) continue;
+      const isBlocked = blocksForDay.some((blk) => {
+        const bStart = toMinutes(blk.startTime);
+        const bEnd = toMinutes(blk.endTime);
+        return t < bEnd && endT > bStart;
+      });
+      if (isBlocked) continue;
+      
       const overlaps = existingForDay.some((b) => {
         const bStart = toMinutes(b.time);
         return t < bStart + b.durationMinutes && endT > bStart;
@@ -173,6 +217,7 @@ useEffect(() => {
     };                              
 
       const handleConfirmBooking = () => {
+        
     if (!currentUser) {
       setBookingFeedback({
         type: 'error',
@@ -197,6 +242,7 @@ useEffect(() => {
     }
 
     const service = services.find((s) => s.id === bookingServiceId);
+    const chosenStaff = staffList.find((st) => st.id === bookingStaffId) || staffList;
     const finalPrice = calculateDiscountedPrice(service.basePrice, promo);
     const newBooking = {
       id: 'HZL-' + Math.floor(100000 + Math.random() * 900000),
@@ -205,17 +251,21 @@ useEffect(() => {
       customerEmail: currentUser.email,
       serviceId: service.id,
       serviceName: service.name,
-      staffId: bookingStaffId,
+      staffId: chosenStaff.id,
+      staffName: chosenStaff.name,
       date: bookingDate,
       time: bookingTime,
       durationMinutes: service.durationMinutes,
       originalPrice: service.basePrice,
       finalPrice,
+      customerNotes: bookingNotes,
       status: 'confirmed',
     };
 
     setBookings([newBooking, ...bookings]);
     setBookingTime('');
+    setBookingNotes('');
+
     setBookingFeedback({
       type: 'success',
       text: `Appointment confirmed (${newBooking.id}) for ${service.name} on ${bookingDate} at ${newBooking.time}.`,
@@ -223,6 +273,12 @@ useEffect(() => {
   };
 
   const handleAuthSubmit = (e) => {
+    e.preventDefault();
+    setAuthMessage('');
+
+
+    
+      const handleAuthSubmit = (e) => {
     e.preventDefault();
     setAuthMessage('');
     if (authMode === 'login') {
@@ -233,8 +289,12 @@ useEffect(() => {
         setAuthMessage('Invalid email address or password.');
         return;
       }
+      if (found.role === 'staff' && !found.isApproved) {
+        setAuthMessage('Your Staff account is awaiting Admin approval.');
+        return;
+      }
       setCurrentUser(found);
-      navigate(found.role === 'admin' ? 'admin' : 'account');
+      navigate(found.role === 'admin' ? 'admin' : found.role === 'staff' ? 'staff' : 'account');
       return;
     }
     if (authForm.password.length < 8) {
@@ -249,19 +309,44 @@ useEffect(() => {
       setAuthMessage('An account with this email already exists.');
       return;
     }
+    const isStaffReg = authForm.accountType === 'staff';
+    const staffProfileId = 'staff-' + Date.now();
     const newUser = {
-      id: 'cust-' + Date.now(),
+      id: isStaffReg ? staffProfileId : 'cust-' + Date.now(),
       firstName: authForm.firstName,
       lastName: authForm.lastName,
       dob: authForm.dob,
       email: authForm.email,
       phone: authForm.phone,
       password: authForm.password,
-      role: 'customer',
+      role: isStaffReg ? 'staff' : 'customer',
+      specialtyCategory: authForm.specialtyCategory || 'nails',
+      isApproved: !isStaffReg,
     };
     setUsers([...users, newUser]);
+    if (isStaffReg) {
+      setStaffList([
+        ...staffList,
+        {
+          id: staffProfileId,
+          name: `${authForm.firstName} ${authForm.lastName}`,
+          role: 'Beauty Specialist',
+          specialtyCategory: authForm.specialtyCategory || 'nails',
+          avatar: '/images/nail-1.jpg',
+          bio: 'Hazel Beauty Specialist',
+          active: false,
+          breakStart: '13:00',
+          breakEnd: '13:45',
+        },
+      ]);
+      addNotificationLog(`New Staff registration: ${newUser.firstName} ${newUser.lastName} (Pending Admin Approval)`);
+      setAuthMode('login');
+      setAuthMessage('Staff registration submitted. Please wait for Admin approval before signing in.');
+      return;
+    }
     setCurrentUser(newUser);
     navigate('account');
+  };
   };
 
   const selectedBookingService = services.find((s) => s.id === bookingServiceId) || services[0];
@@ -637,12 +722,12 @@ useEffect(() => {
         </section>
       )}
 
-      {page === 'book' && (
+       {page === 'book' && (
         <section className="section-block section-ivory">
           <div className="section-header">
             <p className="eyebrow">Online Reservations</p>
             <h1>Book Your Appointment</h1>
-            <p>Select your preferred treatment, date and time. Opening 25% discount is automatically calculated.</p>
+            <p>Select your preferred treatment, artist, date and time. Opening 25% discount is automatically calculated.</p>
           </div>
           <div className="booking-container">
             <div>
@@ -681,7 +766,38 @@ useEffect(() => {
               </div>
 
               <div className="booking-step-card">
-                <h2 className="booking-step-title">2. Choose Date &amp; Available Time</h2>
+                <h2 className="booking-step-title">2. Choose Your Artist</h2>
+                <p style={{ fontSize: '13px', color: 'var(--text-taupe)', marginTop: 0 }}>
+                  Select your preferred specialist for {selectedBookingService.name}:
+                </p>
+                <div className="artist-grid">
+                  {staffList
+                    .filter(
+                      (st) =>
+                        st.active &&
+                        st.specialtyCategory === selectedBookingService.categoryId
+                    )
+                    .map((artist) => (
+                      <div
+                        key={artist.id}
+                        className={`artist-circle-card ${bookingStaffId === artist.id ? 'selected' : ''}`}
+                        onClick={() => {
+                          setBookingStaffId(artist.id);
+                          setBookingTime('');
+                        }}
+                      >
+                        <div className="artist-avatar-ring">
+                          <img src={artist.avatar} alt={artist.name} />
+                        </div>
+                        <span className="artist-name-label">{artist.name}</span>
+                        <span className="artist-role-label">{artist.role}</span>
+                      </div>
+                    ))}
+                </div>
+              </div>
+
+              <div className="booking-step-card">
+                <h2 className="booking-step-title">3. Choose Date &amp; Available Time</h2>
                 <div className="form-group">
                   <label>Preferred Date (Europe/London)</label>
                   <input
@@ -726,6 +842,17 @@ useEffect(() => {
                     ))}
                   </div>
                 )}
+
+                <div className="form-group" style={{ marginTop: '22px' }}>
+                  <label>Notes for Your Artist (Optional)</label>
+                  <textarea
+                    rows="2"
+                    className="form-input"
+                    placeholder="e.g., Need existing gel removal, preferred colour or delicate nail notes..."
+                    value={bookingNotes}
+                    onChange={(e) => setBookingNotes(e.target.value)}
+                  />
+                </div>
               </div>
             </div>
 
@@ -733,7 +860,7 @@ useEffect(() => {
               <p className="eyebrow">Appointment Summary</p>
               <h3 style={{ fontSize: '28px', margin: '0 0 18px' }}>Hazel Nail &amp; Beauty</h3>
               <p style={{ fontSize: '13px', color: 'var(--text-taupe)', marginBottom: '20px' }}>
-                St Albans, Hertfordshire
+                St Albans, Hertfordshire • AL4 0UX
               </p>
 
               <div
@@ -748,6 +875,10 @@ useEffect(() => {
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
                   <span>Treatment</span>
                   <strong>{selectedBookingService.name}</strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
+                  <span>Artist</span>
+                  <strong>{(staffList.find((st) => st.id === bookingStaffId) || staffList[0])?.name}</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
                   <span>Duration</span>
@@ -802,18 +933,47 @@ useEffect(() => {
           </div>
         </section>
       )}
-      {page === 'account' && (
+     
+
+
+
+ {page === 'account' && (
         <section className="section-block section-ivory">
           {!currentUser ? (
-            <div style={{ maxWidth: '500px', margin: '0 auto', background: 'var(--bg-white)', padding: '40px', border: '1px solid var(--border-sand)' }}>
-              <p className="eyebrow">Guest Portal</p>
+            <div style={{ maxWidth: '520px', margin: '0 auto', background: 'var(--bg-white)', padding: '40px', border: '1px solid var(--border-sand)' }}>
+              <p className="eyebrow">Hazel Portal</p>
               <h1 style={{ fontSize: '38px', margin: '0 0 20px' }}>
-                {authMode === 'login' ? 'Welcome Back' : 'Create Your Account'}
+                {authMode === 'login' ? 'Sign In' : 'Create an Account'}
               </h1>
 
               <form onSubmit={handleAuthSubmit}>
                 {authMode === 'register' && (
                   <div>
+                    <div className="form-group">
+                      <label>Account Type *</label>
+                      <select
+                        className="form-input"
+                        value={authForm.accountType || 'customer'}
+                        onChange={(e) => setAuthForm({ ...authForm, accountType: e.target.value })}
+                      >
+                        <option value="customer">Customer (Book Appointments)</option>
+                        <option value="staff">Staff / Artist (Admin Approval)</option>
+                      </select>
+                    </div>
+                    {authForm.accountType === 'staff' && (
+                      <div className="form-group">
+                        <label>Specialty Department *</label>
+                        <select
+                          className="form-input"
+                          value={authForm.specialtyCategory || 'nails'}
+                          onChange={(e) => setAuthForm({ ...authForm, specialtyCategory: e.target.value })}
+                        >
+                          {SERVICE_CATEGORIES.map((c) => (
+                            <option key={c.id} value={c.id}>{c.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                     <div className="form-group">
                       <label>First Name *</label>
                       <input required className="form-input" value={authForm.firstName} onChange={(e) => setAuthForm({ ...authForm, firstName: e.target.value })} />
@@ -853,14 +1013,14 @@ useEffect(() => {
                 {authMessage && <p style={{ color: '#7a2727', fontSize: '13px', marginBottom: '14px' }}>{authMessage}</p>}
 
                 <button type="submit" className="btn-primary" style={{ width: '100%' }}>
-                  {authMode === 'login' ? 'Sign In' : 'Register Account'}
+                  {authMode === 'login' ? 'Sign In' : 'Complete Registration'}
                 </button>
               </form>
 
               <div style={{ marginTop: '20px', textAlign: 'center', fontSize: '13px' }}>
                 {authMode === 'login' ? (
                   <button type="button" style={{ background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }} onClick={() => setAuthMode('register')}>
-                    New to Hazel? Create a customer account
+                    New to Hazel? Register as Customer or Staff
                   </button>
                 ) : (
                   <button type="button" style={{ background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }} onClick={() => setAuthMode('login')}>
@@ -870,7 +1030,7 @@ useEffect(() => {
               </div>
             </div>
           ) : (
-            <div style={{ maxWidth: '1000px', margin: '0 auto' }}>
+                        <div style={{ maxWidth: '1050px', margin: '0 auto' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px', flexWrap: 'wrap', gap: '16px' }}>
                 <div>
                   <p className="eyebrow">Member Dashboard</p>
@@ -880,12 +1040,15 @@ useEffect(() => {
                   {currentUser.role === 'admin' && (
                     <button className="btn-gold" onClick={() => navigate('admin')}>Open Admin Dashboard</button>
                   )}
+                  {currentUser.role === 'staff' && (
+                    <button className="btn-gold" onClick={() => navigate('staff')}>Open Staff Diary</button>
+                  )}
                   <button className="btn-primary" onClick={() => navigate('book')}>New Booking</button>
                   <button className="btn-outline" onClick={() => { setCurrentUser(null); navigate('home'); }}>Sign Out</button>
                 </div>
               </div>
 
-              <h2 style={{ fontSize: '28px', marginBottom: '16px' }}>Your Appointments</h2>
+              <h2 style={{ fontSize: '28px', marginBottom: '16px' }}>Your Appointments &amp; History</h2>
               {bookings.filter((b) => b.customerId === currentUser.id).length === 0 ? (
                 <p style={{ color: 'var(--text-taupe)' }}>You do not have any appointments yet.</p>
               ) : (
@@ -894,6 +1057,7 @@ useEffect(() => {
                     <tr>
                       <th>Ref</th>
                       <th>Treatment</th>
+                      <th>Artist</th>
                       <th>Date &amp; Time</th>
                       <th>Price</th>
                       <th>Status</th>
@@ -905,133 +1069,20 @@ useEffect(() => {
                       <tr key={b.id}>
                         <td>{b.id}</td>
                         <td>{b.serviceName}</td>
+                        <td>{b.staffName || 'Hazel Artist'}</td>
                         <td>{b.date} at {b.time}</td>
                         <td>£{b.finalPrice}</td>
                         <td><span className={`status-pill status-${b.status}`}>{b.status}</span></td>
                         <td>
                           {b.status === 'confirmed' && (
-                            <button className="btn-outline" style={{ padding: '6px 12px', fontSize: '10px' }} onClick={() => setBookings(bookings.map((item) => (item.id === b.id ? { ...item, status: 'cancelled' } : item)))}>
-                              Cancel
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          )}
-        </section>
-      )}      {page === 'account' && (
-        <section className="section-block section-ivory">
-          {!currentUser ? (
-            <div style={{ maxWidth: '500px', margin: '0 auto', background: 'var(--bg-white)', padding: '40px', border: '1px solid var(--border-sand)' }}>
-              <p className="eyebrow">Guest Portal</p>
-              <h1 style={{ fontSize: '38px', margin: '0 0 20px' }}>
-                {authMode === 'login' ? 'Welcome Back' : 'Create Your Account'}
-              </h1>
-
-              <form onSubmit={handleAuthSubmit}>
-                {authMode === 'register' && (
-                  <div>
-                    <div className="form-group">
-                      <label>First Name *</label>
-                      <input required className="form-input" value={authForm.firstName} onChange={(e) => setAuthForm({ ...authForm, firstName: e.target.value })} />
-                    </div>
-                    <div className="form-group">
-                      <label>Last Name *</label>
-                      <input required className="form-input" value={authForm.lastName} onChange={(e) => setAuthForm({ ...authForm, lastName: e.target.value })} />
-                    </div>
-                    <div className="form-group">
-                      <label>Date of Birth *</label>
-                      <input type="date" required className="form-input" value={authForm.dob} onChange={(e) => setAuthForm({ ...authForm, dob: e.target.value })} />
-                    </div>
-                    <div className="form-group">
-                      <label>UK Phone Number *</label>
-                      <input type="tel" required className="form-input" value={authForm.phone} onChange={(e) => setAuthForm({ ...authForm, phone: e.target.value })} />
-                    </div>
-                  </div>
-                )}
-
-                <div className="form-group">
-                  <label>Email Address *</label>
-                  <input type="email" required className="form-input" value={authForm.email} onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })} />
-                </div>
-
-                <div className="form-group">
-                  <label>Password *</label>
-                  <input type="password" required className="form-input" value={authForm.password} onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })} />
-                </div>
-
-                {authMode === 'register' && (
-                  <div className="form-group">
-                    <label>Confirm Password *</label>
-                    <input type="password" required className="form-input" value={authForm.confirmPassword} onChange={(e) => setAuthForm({ ...authForm, confirmPassword: e.target.value })} />
-                  </div>
-                )}
-
-                {authMessage && <p style={{ color: '#7a2727', fontSize: '13px', marginBottom: '14px' }}>{authMessage}</p>}
-
-                <button type="submit" className="btn-primary" style={{ width: '100%' }}>
-                  {authMode === 'login' ? 'Sign In' : 'Register Account'}
-                </button>
-              </form>
-
-              <div style={{ marginTop: '20px', textAlign: 'center', fontSize: '13px' }}>
-                {authMode === 'login' ? (
-                  <button type="button" style={{ background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }} onClick={() => setAuthMode('register')}>
-                    New to Hazel? Create a customer account
-                  </button>
-                ) : (
-                  <button type="button" style={{ background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }} onClick={() => setAuthMode('login')}>
-                    Already have an account? Sign in
-                  </button>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div style={{ maxWidth: '1000px', margin: '0 auto' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px', flexWrap: 'wrap', gap: '16px' }}>
-                <div>
-                  <p className="eyebrow">Member Dashboard</p>
-                  <h1 style={{ fontSize: '38px', margin: 0 }}>Hello, {currentUser.firstName} {currentUser.lastName}</h1>
-                </div>
-                <div style={{ display: 'flex', gap: '10px' }}>
-                  {currentUser.role === 'admin' && (
-                    <button className="btn-gold" onClick={() => navigate('admin')}>Open Admin Dashboard</button>
-                  )}
-                  <button className="btn-primary" onClick={() => navigate('book')}>New Booking</button>
-                  <button className="btn-outline" onClick={() => { setCurrentUser(null); navigate('home'); }}>Sign Out</button>
-                </div>
-              </div>
-
-              <h2 style={{ fontSize: '28px', marginBottom: '16px' }}>Your Appointments</h2>
-              {bookings.filter((b) => b.customerId === currentUser.id).length === 0 ? (
-                <p style={{ color: 'var(--text-taupe)' }}>You do not have any appointments yet.</p>
-              ) : (
-                <table className="dashboard-table">
-                  <thead>
-                    <tr>
-                      <th>Ref</th>
-                      <th>Treatment</th>
-                      <th>Date &amp; Time</th>
-                      <th>Price</th>
-                      <th>Status</th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {bookings.filter((b) => b.customerId === currentUser.id).map((b) => (
-                      <tr key={b.id}>
-                        <td>{b.id}</td>
-                        <td>{b.serviceName}</td>
-                        <td>{b.date} at {b.time}</td>
-                        <td>£{b.finalPrice}</td>
-                        <td><span className={`status-pill status-${b.status}`}>{b.status}</span></td>
-                        <td>
-                          {b.status === 'confirmed' && (
-                            <button className="btn-outline" style={{ padding: '6px 12px', fontSize: '10px' }} onClick={() => setBookings(bookings.map((item) => (item.id === b.id ? { ...item, status: 'cancelled' } : item)))}>
+                            <button
+                              className="btn-outline"
+                              style={{ padding: '6px 12px', fontSize: '10px' }}
+                              onClick={() => {
+                                setBookings(bookings.map((item) => (item.id === b.id ? { ...item, status: 'cancelled' } : item)));
+                                addNotificationLog(`Customer ${currentUser.firstName} cancelled booking ${b.id}`);
+                              }}
+                            >
                               Cancel
                             </button>
                           )}
@@ -1045,7 +1096,114 @@ useEffect(() => {
           )}
         </section>
       )}
-{page === 'admin' && currentUser?.role === 'admin' && (
+      {page === 'staff' && currentUser?.role === 'staff' && (
+        <section className="section-block section-ivory">
+          <div style={{ maxWidth: '1150px', margin: '0 auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '32px', flexWrap: 'wrap', gap: '14px' }}>
+              <div>
+                <p className="eyebrow">Artist Diary &amp; Schedule</p>
+                <h1 style={{ fontSize: '38px', margin: 0 }}>Welcome, {currentUser.firstName} {currentUser.lastName}</h1>
+              </div>
+              <button className="btn-outline" onClick={() => { setCurrentUser(null); navigate('home'); }}>Sign Out</button>
+            </div>
+
+            <div className="booking-step-card">
+              <h2 className="booking-step-title">Block Personal Time / Unavailable Hours</h2>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!blockForm.date) return;
+                  const newBlock = { id: 'blk-' + Date.now(), staffId: currentUser.id, staffName: `${currentUser.firstName} ${currentUser.lastName}`, ...blockForm };
+                  setStaffBlocks([newBlock, ...staffBlocks]);
+                  addNotificationLog(`Staff ${currentUser.firstName} blocked ${blockForm.date} (${blockForm.startTime}-${blockForm.endTime})`);
+                  setBlockForm({ date: '', startTime: '10:00', endTime: '12:00', reason: '' });
+                }}
+                style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px', alignItems: 'end' }}
+              >
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label>Date</label>
+                  <input type="date" required className="form-input" value={blockForm.date} onChange={(e) => setBlockForm({ ...blockForm, date: e.target.value })} />
+                </div>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label>From</label>
+                  <input type="time" required className="form-input" value={blockForm.startTime} onChange={(e) => setBlockForm({ ...blockForm, startTime: e.target.value })} />
+                </div>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label>To</label>
+                  <input type="time" required className="form-input" value={blockForm.endTime} onChange={(e) => setBlockForm({ ...blockForm, endTime: e.target.value })} />
+                </div>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label>Reason</label>
+                  <input className="form-input" placeholder="Break / Leave" value={blockForm.reason} onChange={(e) => setBlockForm({ ...blockForm, reason: e.target.value })} />
+                </div>
+                <button type="submit" className="btn-primary">Block Time</button>
+              </form>
+
+              {staffBlocks.filter((b) => b.staffId === currentUser.id).map((blk) => (
+                <div key={blk.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', borderBottom: '1px solid var(--border-sand)', fontSize: '13px', marginTop: '10px' }}>
+                  <span><strong>{blk.date}</strong>: {blk.startTime} – {blk.endTime} ({blk.reason || 'Blocked'})</span>
+                  <button className="btn-outline" style={{ padding: '4px 10px', fontSize: '10px' }} onClick={() => setStaffBlocks(staffBlocks.filter((x) => x.id !== blk.id))}>Remove</button>
+                </div>
+              ))}
+            </div>
+
+            <div className="booking-step-card">
+              <h2 className="booking-step-title">Your Assigned Clients &amp; Appointments</h2>
+              {bookings.filter((b) => b.staffId === currentUser.id).length === 0 ? (
+                <p style={{ color: 'var(--text-taupe)' }}>No appointments assigned to your diary yet.</p>
+              ) : (
+                <table className="dashboard-table">
+                  <thead>
+                    <tr>
+                      <th>Ref</th>
+                      <th>Client</th>
+                      <th>Treatment</th>
+                      <th>Date &amp; Time</th>
+                      <th>Notes</th>
+                      <th>Status</th>
+                      <th>Manage</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bookings.filter((b) => b.staffId === currentUser.id).map((b) => (
+                      <tr key={b.id}>
+                        <td>{b.id}</td>
+                        <td>{b.customerName}<br /><small>{b.customerEmail}</small></td>
+                        <td>{b.serviceName}</td>
+                        <td>
+                          {rescheduleTarget.id === b.id ? (
+                            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                              <input type="date" className="form-input" style={{ padding: '4px', width: '130px' }} value={rescheduleTarget.date} onChange={(e) => setRescheduleTarget({ ...rescheduleTarget, date: e.target.value })} />
+                              <input type="time" className="form-input" style={{ padding: '4px', width: '95px' }} value={rescheduleTarget.time} onChange={(e) => setRescheduleTarget({ ...rescheduleTarget, time: e.target.value })} />
+                              <button className="btn-primary" style={{ padding: '4px 8px', fontSize: '10px' }} onClick={() => {
+                                setBookings(bookings.map((x) => (x.id === b.id ? { ...x, date: rescheduleTarget.date, time: rescheduleTarget.time } : x)));
+                                addNotificationLog(`Staff ${currentUser.firstName} moved ${b.id} to ${rescheduleTarget.date} ${rescheduleTarget.time}`);
+                                setRescheduleTarget({ id: '', date: '', time: '' });
+                              }}>Save</button>
+                            </div>
+                          ) : (
+                            <span>{b.date} • {b.time}</span>
+                          )}
+                        </td>
+                        <td>{b.customerNotes || '—'}</td>
+                        <td><span className={`status-pill status-${b.status}`}>{b.status}</span></td>
+                        <td style={{ display: 'flex', gap: '6px' }}>
+                          <button className="btn-outline" style={{ padding: '5px 8px', fontSize: '10px' }} onClick={() => setRescheduleTarget({ id: b.id, date: b.date, time: b.time })}>Move</button>
+                          <button className="btn-outline" style={{ padding: '5px 8px', fontSize: '10px' }} onClick={() => {
+                            setBookings(bookings.map((x) => (x.id === b.id ? { ...x, status: 'completed' } : x)));
+                            addNotificationLog(`Staff ${currentUser.firstName} completed ${b.id}`);
+                          }}>Complete</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
+      {page === 'admin' && currentUser?.role === 'admin' && (
         <section className="section-block section-ivory">
           <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '32px' }}>
@@ -1062,8 +1220,8 @@ useEffect(() => {
                 <h2 style={{ fontSize: '36px', margin: 0 }}>{bookings.length}</h2>
               </div>
               <div className="booking-step-card">
-                <p className="eyebrow">Confirmed</p>
-                <h2 style={{ fontSize: '36px', margin: 0 }}>{bookings.filter((b) => b.status === 'confirmed').length}</h2>
+                <p className="eyebrow">Registered Clients</p>
+                <h2 style={{ fontSize: '36px', margin: 0 }}>{users.filter((u) => u.role === 'customer').length}</h2>
               </div>
               <div className="booking-step-card">
                 <p className="eyebrow">Active Promotion</p>
@@ -1081,7 +1239,7 @@ useEffect(() => {
                     <tr>
                       <th>Ref</th>
                       <th>Customer</th>
-                      <th>Treatment</th>
+                      <th>Treatment &amp; Artist</th>
                       <th>Date / Time</th>
                       <th>Total</th>
                       <th>Status</th>
@@ -1093,13 +1251,19 @@ useEffect(() => {
                       <tr key={b.id}>
                         <td>{b.id}</td>
                         <td>{b.customerName}<br /><small>{b.customerEmail}</small></td>
-                        <td>{b.serviceName}</td>
+                        <td>{b.serviceName}<br /><small style={{ color: 'var(--accent-gold)' }}>Artist: {b.staffName || 'Lead Artist'}</small></td>
                         <td>{b.date} • {b.time}</td>
                         <td>£{b.finalPrice}</td>
                         <td><span className={`status-pill status-${b.status}`}>{b.status}</span></td>
                         <td style={{ display: 'flex', gap: '6px' }}>
-                          <button className="btn-outline" style={{ padding: '5px 10px', fontSize: '10px' }} onClick={() => setBookings(bookings.map((x) => (x.id === b.id ? { ...x, status: 'completed' } : x)))}>Complete</button>
-                          <button className="btn-outline" style={{ padding: '5px 10px', fontSize: '10px' }} onClick={() => setBookings(bookings.map((x) => (x.id === b.id ? { ...x, status: 'cancelled' } : x)))}>Cancel</button>
+                          <button className="btn-outline" style={{ padding: '5px 10px', fontSize: '10px' }} onClick={() => {
+                            setBookings(bookings.map((x) => (x.id === b.id ? { ...x, status: 'completed' } : x)));
+                            addNotificationLog(`Admin completed booking ${b.id}.`);
+                          }}>Complete</button>
+                          <button className="btn-outline" style={{ padding: '5px 10px', fontSize: '10px' }} onClick={() => {
+                            setBookings(bookings.map((x) => (x.id === b.id ? { ...x, status: 'cancelled' } : x)));
+                            addNotificationLog(`Admin cancelled booking ${b.id}.`);
+                          }}>Cancel</button>
                         </td>
                       </tr>
                     ))}
@@ -1109,7 +1273,65 @@ useEffect(() => {
             </div>
 
             <div className="booking-step-card">
-              <h2 className="booking-step-title">Edit Treatments, Base Prices (£) &amp; Durations</h2>
+              <h2 className="booking-step-title">Staff Accounts &amp; Approvals</h2>
+              {users.filter((u) => u.role === 'staff').length === 0 ? (
+                <p style={{ color: 'var(--text-taupe)', fontSize: '14px' }}>No staff registrations yet.</p>
+              ) : (
+                <table className="dashboard-table">
+                  <thead>
+                    <tr>
+                      <th>Staff Name</th>
+                      <th>Email / Phone</th>
+                      <th>Specialty</th>
+                      <th>Status</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {users.filter((u) => u.role === 'staff').map((st) => (
+                      <tr key={st.id}>
+                        <td>{st.firstName} {st.lastName}</td>
+                        <td>{st.email}<br /><small>{st.phone}</small></td>
+                        <td>{st.specialtyCategory}</td>
+                        <td>{st.isApproved ? 'Approved' : 'Pending Approval'}</td>
+                        <td>
+                          <button
+                            className="btn-primary"
+                            style={{ padding: '5px 10px', fontSize: '10px' }}
+                            onClick={() => {
+                              const nextState = !st.isApproved;
+                              setUsers(users.map((u) => (u.id === st.id ? { ...u, isApproved: nextState } : u)));
+                              setStaffList(staffList.map((s) => (s.id === st.id ? { ...s, active: nextState } : s)));
+                              addNotificationLog(`Admin ${nextState ? 'approved' : 'paused'} staff: ${st.firstName}`);
+                            }}
+                          >
+                            {st.isApproved ? 'Pause Access' : 'Approve Staff'}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            <div className="booking-step-card">
+              <h2 className="booking-step-title">Admin Notification &amp; Activity Feed</h2>
+              {activityLogs.length === 0 ? (
+                <p style={{ color: 'var(--text-taupe)', fontSize: '14px' }}>No activity recorded yet.</p>
+              ) : (
+                <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+                  {activityLogs.slice(0, 15).map((log) => (
+                    <li key={log.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--border-sand)', fontSize: '13px' }}>
+                      <strong style={{ color: 'var(--accent-gold)' }}>[{log.time}]</strong> {log.message}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="booking-step-card">
+              <h2 className="booking-step-title">Edit Treatments, Prices (£) &amp; Durations</h2>
               {services.map((s) => (
                 <div key={s.id} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: '12px', padding: '12px 0', borderBottom: '1px solid var(--border-sand)' }}>
                   <input className="form-input" value={s.name} onChange={(e) => setServices(services.map((x) => (x.id === s.id ? { ...x, name: e.target.value } : x)))} />
