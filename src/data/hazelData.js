@@ -405,3 +405,26 @@ if (today < promo.startDate || today > promo.endDate) return basePrice;
 const discounted = basePrice * (1 - promo.discountPercent / 100);
 return Number(discounted.toFixed(2));
 }
+
+export const ARTISTS_DIRECTORY = [
+  {
+    id: 'staff-1',
+    name: 'Hazel Lead Artist',
+    role: 'Master Nail Specialist',
+    specialtyCategory: 'nails',
+    avatar: '/images/nail-1.jpg',
+    bio: 'Specialising in natural nail health, structured Builder Gel overlays, gel extensions and bespoke nail art.',
+    active: true,
+
+  },
+  {
+    id: 'staff-2',
+    name: 'Samira facial Artist',
+    role: 'facial Specialist',
+    specialtyCategory: 'facials',
+    avatar: '/images/facials-1.jpg',
+    bio: 'Dedicated to luxury spa pedicures, precision Russian cuticle care and timeless natural manicures.',
+    active: true,
+
+  },
+];
