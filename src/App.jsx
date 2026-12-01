@@ -288,13 +288,9 @@ useEffect(() => {
     });
   };
 
-  const handleAuthSubmit = (e) => {
-    e.preventDefault();
-    setAuthMessage('');
-
 
     
-      const handleAuthSubmit = (e) => {
+     const handleAuthSubmit = (e) => {
     e.preventDefault();
     setAuthMessage('');
     if (authMode === 'login') {
@@ -362,7 +358,6 @@ useEffect(() => {
     }
     setCurrentUser(newUser);
     navigate('account');
-  };
   };
 
   const selectedBookingService = services.find((s) => s.id === bookingServiceId) || services[0];
