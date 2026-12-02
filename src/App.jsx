@@ -124,6 +124,24 @@ useEffect(() => {
     localStorage.setItem('webhazel_logs_v1', JSON.stringify(activityLogs));
   }, [activityLogs]);
 
+  const sendTelegramAlert = async (text) => {
+    const botToken = import.meta.env.VITE_TELEGRAM_BOT_TOKEN;
+    const chatId = import.meta.env.VITE_TELEGRAM_CHAT_ID;
+    if (!botToken || !chatId) return;
+    try {
+      await fetch(`https://telegram.org{botToken}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: chatId,
+          text: `🌸 HAZEL SALON ALERT\n\n${text}`,
+        }),
+      });
+    } catch (err) {
+      console.error('Telegram alert failed:', err);
+    }
+  };
+
   const addNotificationLog = (message) => {
     const entry = {
       id: Date.now(),
@@ -131,6 +149,7 @@ useEffect(() => {
       message,
     };
     setActivityLogs((prev) => [entry, ...prev]);
+    sendTelegramAlert(message);
   };
 
   const [bookingDate, setBookingDate] = useState(() => {
@@ -281,6 +300,10 @@ useEffect(() => {
     setBookings([newBooking, ...bookings]);
     setBookingTime('');
     setBookingNotes('');
+
+    addNotificationLog(
+      `✨ NEW BOOKING (${newBooking.id})\n👤 Client: ${newBooking.customerName} (${currentUser.phone || newBooking.customerEmail})\n💅 Treatment: ${newBooking.serviceName}\n🎨 Artist: ${newBooking.staffName}\n📅 Date: ${newBooking.date} at ${newBooking.time}\n💷 Total: £${newBooking.finalPrice}${bookingNotes ? `\n📝 Notes: ${bookingNotes}` : ''}`
+    );
 
     setBookingFeedback({
       type: 'success',
