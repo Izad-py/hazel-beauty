@@ -124,23 +124,25 @@ useEffect(() => {
     localStorage.setItem('webhazel_logs_v1', JSON.stringify(activityLogs));
   }, [activityLogs]);
 
-const sendTelegramAlert = async (text) => {
+  const sendTelegramAlert = async (text) => {
     const botToken = import.meta.env.VITE_TELEGRAM_BOT_TOKEN;
     const chatId = import.meta.env.VITE_TELEGRAM_CHAT_ID;
     if (!botToken || !chatId) return;
+    const url = 'https://telegram.org' + botToken + '/sendMessage';
     try {
-      await fetch(`https://telegram.org{botToken}/sendMessage`, {
+      await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           chat_id: chatId,
-          text: `🌸 HAZEL SALON ALERT\n\n${text}`,
+          text: 'HAZEL SALON ALERT:\n\n' + text,
         }),
       });
     } catch (err) {
       console.error('Telegram alert failed:', err);
     }
   };
+
   const addNotificationLog = (message) => {
     const entry = {
       id: Date.now(),
