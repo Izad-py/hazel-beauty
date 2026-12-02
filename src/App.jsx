@@ -124,7 +124,7 @@ useEffect(() => {
     localStorage.setItem('webhazel_logs_v1', JSON.stringify(activityLogs));
   }, [activityLogs]);
 
-  const sendTelegramAlert = async (text) => {
+const sendTelegramAlert = async (text) => {
     const botToken = import.meta.env.VITE_TELEGRAM_BOT_TOKEN;
     const chatId = import.meta.env.VITE_TELEGRAM_CHAT_ID;
     if (!botToken || !chatId) return;
@@ -141,7 +141,6 @@ useEffect(() => {
       console.error('Telegram alert failed:', err);
     }
   };
-
   const addNotificationLog = (message) => {
     const entry = {
       id: Date.now(),
