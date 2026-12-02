@@ -128,9 +128,9 @@ useEffect(() => {
     const botToken = import.meta.env.VITE_TELEGRAM_BOT_TOKEN;
     const chatId = import.meta.env.VITE_TELEGRAM_CHAT_ID;
     if (!botToken || !chatId) return;
-    const url = 'https://telegram.org' + botToken + '/sendMessage';
+    const telegramUrl = ['https://', 'api.telegram.org', '/bot', botToken, '/sendMessage'].join('');
     try {
-      await fetch(url, {
+      await fetch(telegramUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -142,6 +142,7 @@ useEffect(() => {
       console.error('Telegram alert failed:', err);
     }
   };
+
 
   const addNotificationLog = (message) => {
     const entry = {
