@@ -399,8 +399,8 @@ useEffect(() => {
     );
 
     sendHazelEmail({
-      toEmail: currentUser.email,
-      toName: currentUser.firstName,
+      toEmail: newBooking.customerEmail,
+      toName: newBooking.customerName,
       subject: `Appointment Confirmed (${newBooking.id}) — Hazel Nail & Beauty`,
       messageBody: `Your appointment at Hazel Nail & Beauty is confirmed!\n\n• Reference: ${newBooking.id}\n• Treatment: ${newBooking.serviceName}\n• Artist: ${newBooking.staffName}\n• Date & Time: ${newBooking.date} at ${newBooking.time}\n• Total Payable at Salon: £${newBooking.finalPrice}\n• Location: St Albans, Hertfordshire, AL4 0UX\n\nReminder: Please let us know at least 24 hours in advance if you need to reschedule. We look forward to welcoming you!`,
     });
