@@ -124,14 +124,14 @@ useEffect(() => {
     localStorage.setItem('webhazel_logs_v1', JSON.stringify(activityLogs));
   }, [activityLogs]);
 
- { const sendTelegramAlert = async (text) => {
+  const sendTelegramAlert = async (text) => {
     const botToken = import.meta.env.VITE_TELEGRAM_BOT_TOKEN;
     const chatId = import.meta.env.VITE_TELEGRAM_CHAT_ID;
     if (!botToken || !chatId) return;
     const host = ['api', 'telegram', 'org'].join('.');
     const telegramUrl = 'https://' + host + '/bot' + botToken + '/sendMessage';
     try {
-      await fetch(telegramUrl, {
+      const res = await fetch(telegramUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -139,8 +139,10 @@ useEffect(() => {
           text: 'HAZEL SALON ALERT:\n\n' + text,
         }),
       });
+      const data = await res.json();
+      if (!data.ok) alert('Telegram Error: ' + data.description);
     } catch (err) {
-      console.error('Telegram alert failed:', err);
+      alert('Telegram Network Error: ' + err.message);
     }
   };
 
@@ -165,7 +167,7 @@ useEffect(() => {
     `;
 
     try {
-      await fetch('/api/send-email', {
+      const res = await fetch('/api/send-email', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -175,14 +177,15 @@ useEffect(() => {
           htmlContent,
         }),
       });
+      if (!res.ok) {
+        const errText = await res.text();
+        alert('Email Server Error (' + res.status + '): ' + errText);
+      }
     } catch (err) {
-      console.error('Email send failed:', err);
+      alert('Email Network Error: ' + err.message);
     }
   };
-{
-      console.error('Sender email failed:', err);
-    }
-  };
+
 
   const downloadCalendarInvite = (booking) => {
     const startClean =
