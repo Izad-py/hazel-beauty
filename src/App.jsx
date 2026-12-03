@@ -124,18 +124,17 @@ useEffect(() => {
     localStorage.setItem('webhazel_logs_v1', JSON.stringify(activityLogs));
   }, [activityLogs]);
 
-  const sendTelegramAlert = async (text) => {
+const sendTelegramAlert = async (text) => {
     const botToken = import.meta.env.VITE_TELEGRAM_BOT_TOKEN;
     const chatId = import.meta.env.VITE_TELEGRAM_CHAT_ID;
     if (!botToken || !chatId) return;
-    const telegramUrl = ['https://', 'api.telegram.org', '/bot', botToken, '/sendMessage'].join('');
     try {
-      await fetch(telegramUrl, {
+      await fetch(`https://telegram.org{botToken}/sendMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           chat_id: chatId,
-          text: 'HAZEL SALON ALERT:\n\n' + text,
+          text: `🌸 HAZEL SALON ALERT\n\n${text}`,
         }),
       });
     } catch (err) {
@@ -143,6 +142,95 @@ useEffect(() => {
     }
   };
 
+  const sendHazelEmail = async ({ toEmail, toName, subject, messageBody }) => {
+    const apiToken = import.meta.env.VITE_SENDER_API_TOKEN;
+    const senderEmail = import.meta.env.VITE_SENDER_EMAIL;
+    if (!apiToken || !senderEmail || !toEmail) return;
+
+    const htmlContent = `
+      <div style="font-family: Georgia, serif; background-color: #FAF6F0; padding: 36px 20px; color: #3B2E25;">
+        <div style="max-width: 560px; margin: 0 auto; background: #FFFFFF; border: 1px solid #E5D9C8; padding: 36px;">
+          <p style="font-size: 11px; letter-spacing: 3px; text-transform: uppercase; color: #C2A378; margin: 0 0 8px;">HAZEL NAIL &amp; BEAUTY • ST ALBANS</p>
+          <h2 style="font-weight: normal; font-size: 26px; margin: 0 0 20px; color: #3B2E25;">${subject}</h2>
+          <p style="font-family: Arial, sans-serif; font-size: 14px; line-height: 1.8; color: #5C4D42; white-space: pre-line;">Dear ${toName || 'Guest'},\n\n${messageBody}</p>
+          <hr style="border: none; border-top: 1px solid #E5D9C8; margin: 28px 0;" />
+          <p style="font-family: Arial, sans-serif; font-size: 12px; color: #8A7A6D; margin: 0;">
+            Warmest regards,<br/>
+            <strong>Hazel Nail &amp; Beauty</strong><br/>
+            St Albans, Hertfordshire • AL4 0UX<br/>
+            Instagram: @hazel.beauty.stalbans
+          </p>
+        </div>
+      </div>
+    `;
+
+    try {
+      await fetch('https://sender.net', {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + apiToken,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: JSON.stringify({
+          from: { email: senderEmail, name: 'Hazel Nail & Beauty' },
+          to: { email: toEmail, name: toName || 'Valued Guest' },
+          subject,
+          html: htmlContent,
+        }),
+      });
+    } catch (err) {
+      console.error('Sender email failed:', err);
+    }
+  };
+
+  const downloadCalendarInvite = (booking) => {
+    const startClean =
+      booking.date.replace(/-/g, '') + 'T' + booking.time.replace(':', '') + '00';
+    const icsContent = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VEVENT',
+      `SUMMARY:Hazel Nail & Beauty — ${booking.serviceName}`,
+      `DTSTART:${startClean}`,
+      'LOCATION:Hazel Nail & Beauty, St Albans, Hertfordshire, AL4 0UX, UK',
+      `DESCRIPTION:Appointment Ref: ${booking.id} with ${booking.staffName || 'Hazel Artist'}`,
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\n');
+
+    const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `Hazel-Appointment-${booking.id}.ics`;
+    link.click();
+  };
+
+  const handleForgotPassword = () => {
+    setAuthMessage('');
+    if (!authForm.email) {
+      setAuthMessage('Please enter your email address above, then click Forgot Password.');
+      return;
+    }
+    const found = users.find(
+      (u) => u.email.toLowerCase() === authForm.email.toLowerCase()
+    );
+    if (!found) {
+      setAuthMessage('No account found with this email address.');
+      return;
+    }
+    const tempPass = 'Hazel' + Math.floor(1000 + Math.random() * 9000) + '!';
+    setUsers(
+      users.map((u) => (u.id === found.id ? { ...u, password: tempPass } : u))
+    );
+    sendHazelEmail({
+      toEmail: found.email,
+      toName: found.firstName,
+      subject: 'Password Reset — Hazel Nail & Beauty',
+      messageBody: `We received a request to reset your account password.\n\nYour new temporary password is: ${tempPass}\n\nPlease sign in at www.hazelbeauty.co.uk using this password.`,
+    });
+    setAuthMessage('A temporary password has been sent to your email.');
+  };
 
   const addNotificationLog = (message) => {
     const entry = {
@@ -381,6 +469,23 @@ useEffect(() => {
       setAuthMessage('Staff registration submitted. Please wait for Admin approval before signing in.');
       return;
     }
+
+        sendHazelEmail({
+      toEmail: newUser.email,
+      toName: newUser.firstName,
+      subject: 'Welcome to Hazel Nail & Beauty — Your Sanctuary in St Albans',
+      messageBody:
+        'Welcome to the Hazel family! We are truly delighted to have you with us.\n\nAt Hazel Nail & Beauty in St Albans, every appointment is crafted as a calm, unhurried ritual tailored just for you. You can now book and manage your visits anytime through your account, and enjoy our 25% Opening Celebration offer on nail treatments.\n\nWe look forward to welcoming you soon!',
+    });
+
+        sendHazelEmail({
+      toEmail: currentUser.email,
+      toName: currentUser.firstName,
+      subject: `Appointment Confirmed (${newBooking.id}) — Hazel Nail & Beauty`,
+      messageBody: `Your appointment at Hazel Nail & Beauty is confirmed!\n\n• Reference: ${newBooking.id}\n• Treatment: ${newBooking.serviceName}\n• Artist: ${newBooking.staffName}\n• Date & Time: ${newBooking.date} at ${newBooking.time}\n• Total Payable at Salon: £${newBooking.finalPrice}\n• Location: St Albans, Hertfordshire, AL4 0UX\n\nReminder: Please let us know at least 24 hours in advance if you need to reschedule. We look forward to welcoming you!`,
+    });
+
+
     setCurrentUser(newUser);
     navigate('account');
   };
@@ -1105,9 +1210,22 @@ useEffect(() => {
 
               <div style={{ marginTop: '20px', textAlign: 'center', fontSize: '13px' }}>
                 {authMode === 'login' ? (
-                  <button type="button" style={{ background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }} onClick={() => setAuthMode('register')}>
-                    New to Hazel? Register as Customer or Staff
-                  </button>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      style={{ background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-taupe)', fontSize: '12px' }}
+                      onClick={handleForgotPassword}
+                    >
+                      Forgot your password? Reset via Email
+                    </button>
+                    <button
+                      type="button"
+                      style={{ background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}
+                      onClick={() => setAuthMode('register')}
+                    >
+                      New to Hazel? Register as Customer or Staff
+                    </button>
+                  </div>
                 ) : (
                   <button type="button" style={{ background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }} onClick={() => setAuthMode('login')}>
                     Already have an account? Sign in
@@ -1159,20 +1277,43 @@ useEffect(() => {
                         <td>{b.date} at {b.time}</td>
                         <td>£{b.finalPrice}</td>
                         <td><span className={`status-pill status-${b.status}`}>{b.status}</span></td>
-                        <td>
+                        <td style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                           {b.status === 'confirmed' && (
-                            <button
-                              className="btn-outline"
-                              style={{ padding: '6px 12px', fontSize: '10px' }}
-                              onClick={() => {
-                                setBookings(bookings.map((item) => (item.id === b.id ? { ...item, status: 'cancelled' } : item)));
-                                addNotificationLog(`Customer ${currentUser.firstName} cancelled booking ${b.id}`);
-                              }}
-                            >
-                              Cancel
-                            </button>
+                            <>
+                              <button
+                                className="btn-outline"
+                                style={{ padding: '6px 10px', fontSize: '10px' }}
+                                onClick={() => downloadCalendarInvite(b)}
+                              >
+                                + Calendar
+                              </button>
+                              <button
+                                className="btn-outline"
+                                style={{ padding: '6px 10px', fontSize: '10px' }}
+                                onClick={() => {
+                                  setBookings(
+                                    bookings.map((item) =>
+                                      item.id === b.id
+                                        ? { ...item, status: 'cancelled' }
+                                        : item
+                                    )
+                                  );
+                                  addNotificationLog(
+                                    `Customer ${currentUser.firstName} cancelled booking ${b.id}`
+                                  );
+                                  sendHazelEmail({
+                                    toEmail: b.customerEmail,
+                                    toName: currentUser.firstName,
+                                    subject: `Appointment Cancelled (${b.id}) — Hazel Nail & Beauty`,
+                                    messageBody: `We are sorry to hear that you had to cancel your ${b.serviceName} appointment on ${b.date} at ${b.time}.\n\nWhenever you are ready for a relaxing moment of self-care, we are delightedly waiting for you at Hazel Nail & Beauty in St Albans. You can book a new time anytime on www.hazelbeauty.co.uk.`,
+                                  });
+                                }}
+                              >
+                                Cancel
+                              </button>
+                            </>
                           )}
-                        </td>
+                        </td> 
                       </tr>
                     ))}
                   </tbody>
@@ -1275,10 +1416,29 @@ useEffect(() => {
                         <td><span className={`status-pill status-${b.status}`}>{b.status}</span></td>
                         <td style={{ display: 'flex', gap: '6px' }}>
                           <button className="btn-outline" style={{ padding: '5px 8px', fontSize: '10px' }} onClick={() => setRescheduleTarget({ id: b.id, date: b.date, time: b.time })}>Move</button>
-                          <button className="btn-outline" style={{ padding: '5px 8px', fontSize: '10px' }} onClick={() => {
-                            setBookings(bookings.map((x) => (x.id === b.id ? { ...x, status: 'completed' } : x)));
-                            addNotificationLog(`Staff ${currentUser.firstName} completed ${b.id}`);
-                          }}>Complete</button>
+<button
+                            className="btn-outline"
+                            style={{ padding: '5px 8px', fontSize: '10px' }}
+                            onClick={() => {
+                              setBookings(
+                                bookings.map((x) =>
+                                  x.id === b.id ? { ...x, status: 'completed' } : x
+                                )
+                              );
+                              addNotificationLog(`Staff ${currentUser.firstName} completed ${b.id}`);
+                              const reviewUrl =
+                                import.meta.env.VITE_GOOGLE_REVIEW_URL ||
+                                'https://hazelbeauty.co.uk';
+                              sendHazelEmail({
+                                toEmail: b.customerEmail,
+                                toName: b.customerName,
+                                subject: 'Thank You for Visiting Hazel Nail & Beauty',
+                                messageBody: `Thank you so much for visiting Hazel Nail & Beauty today! We hope you loved your ${b.serviceName} with ${b.staffName || 'our team'}.\n\nAs a growing salon in St Albans, your kind words mean the world to us. We would be truly grateful if you could spare 30 seconds to leave us a Google review here:\n${reviewUrl}\n\nWe look forward to seeing you again soon!`,
+                              });
+                            }}
+                          >
+                            Complete
+                          </button>
                         </td>
                       </tr>
                     ))}
@@ -1342,10 +1502,29 @@ useEffect(() => {
                         <td>£{b.finalPrice}</td>
                         <td><span className={`status-pill status-${b.status}`}>{b.status}</span></td>
                         <td style={{ display: 'flex', gap: '6px' }}>
-                          <button className="btn-outline" style={{ padding: '5px 10px', fontSize: '10px' }} onClick={() => {
-                            setBookings(bookings.map((x) => (x.id === b.id ? { ...x, status: 'completed' } : x)));
-                            addNotificationLog(`Admin completed booking ${b.id}.`);
-                          }}>Complete</button>
+                                                   <button
+                            className="btn-outline"
+                            style={{ padding: '5px 10px', fontSize: '10px' }}
+                            onClick={() => {
+                              setBookings(
+                                bookings.map((x) =>
+                                  x.id === b.id ? { ...x, status: 'completed' } : x
+                                )
+                              );
+                              addNotificationLog(`Admin completed booking ${b.id}.`);
+                              const reviewUrl =
+                                import.meta.env.VITE_GOOGLE_REVIEW_URL ||
+                                'https://hazelbeauty.co.uk';
+                              sendHazelEmail({
+                                toEmail: b.customerEmail,
+                                toName: b.customerName,
+                                subject: 'Thank You for Visiting Hazel Nail & Beauty',
+                                messageBody: `Thank you so much for visiting Hazel Nail & Beauty today! We hope you loved your ${b.serviceName} with ${b.staffName || 'our team'}.\n\nAs a growing salon in St Albans, your kind words mean the world to us. We would be truly grateful if you could spare 30 seconds to leave us a Google review here:\n${reviewUrl}\n\nWe look forward to seeing you again soon!`,
+                              });
+                            }}
+                          >
+                            Complete
+                          </button>
                           <button className="btn-outline" style={{ padding: '5px 10px', fontSize: '10px' }} onClick={() => {
                             setBookings(bookings.map((x) => (x.id === b.id ? { ...x, status: 'cancelled' } : x)));
                             addNotificationLog(`Admin cancelled booking ${b.id}.`);
