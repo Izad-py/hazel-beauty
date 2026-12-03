@@ -21,17 +21,17 @@ export default async function handler(req, res) {
       },
       body: JSON.stringify({
         from: { email: senderEmail, name: 'Hazel Nail & Beauty' },
-        to: { email: toEmail, name: toName || 'Valued Guest' },
+        to: [{ email: toEmail, name: toName || 'Valued Guest' }],
         subject,
         html: htmlContent,
       }),
     });
 
-    const data = await response.json();
+    const rawText = await response.text();
     if (!response.ok) {
-      return res.status(response.status).json({ error: JSON.stringify(data) });
+      return res.status(response.status).json({ error: rawText.slice(0, 300) });
     }
-    return res.status(200).json({ success: true, data });
+    return res.status(200).json({ success: true, response: rawText });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
