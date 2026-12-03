@@ -124,17 +124,19 @@ useEffect(() => {
     localStorage.setItem('webhazel_logs_v1', JSON.stringify(activityLogs));
   }, [activityLogs]);
 
-const sendTelegramAlert = async (text) => {
+ { const sendTelegramAlert = async (text) => {
     const botToken = import.meta.env.VITE_TELEGRAM_BOT_TOKEN;
     const chatId = import.meta.env.VITE_TELEGRAM_CHAT_ID;
     if (!botToken || !chatId) return;
+    const host = ['api', 'telegram', 'org'].join('.');
+    const telegramUrl = 'https://' + host + '/bot' + botToken + '/sendMessage';
     try {
-      await fetch(`https://telegram.org{botToken}/sendMessage`, {
+      await fetch(telegramUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           chat_id: chatId,
-          text: `🌸 HAZEL SALON ALERT\n\n${text}`,
+          text: 'HAZEL SALON ALERT:\n\n' + text,
         }),
       });
     } catch (err) {
@@ -143,9 +145,7 @@ const sendTelegramAlert = async (text) => {
   };
 
   const sendHazelEmail = async ({ toEmail, toName, subject, messageBody }) => {
-    const apiToken = import.meta.env.VITE_SENDER_API_TOKEN;
-    const senderEmail = import.meta.env.VITE_SENDER_EMAIL;
-    if (!apiToken || !senderEmail || !toEmail) return;
+    if (!toEmail) return;
 
     const htmlContent = `
       <div style="font-family: Georgia, serif; background-color: #FAF6F0; padding: 36px 20px; color: #3B2E25;">
@@ -165,21 +165,21 @@ const sendTelegramAlert = async (text) => {
     `;
 
     try {
-      await fetch('https://sender.net', {
+      await fetch('/api/send-email', {
         method: 'POST',
-        headers: {
-          'Authorization': 'Bearer ' + apiToken,
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          from: { email: senderEmail, name: 'Hazel Nail & Beauty' },
-          to: { email: toEmail, name: toName || 'Valued Guest' },
+          toEmail,
+          toName,
           subject,
-          html: htmlContent,
+          htmlContent,
         }),
       });
     } catch (err) {
+      console.error('Email send failed:', err);
+    }
+  };
+{
       console.error('Sender email failed:', err);
     }
   };
