@@ -1,4 +1,3 @@
-
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -12,8 +11,11 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Missing Sender credentials in Vercel' });
   }
 
+  const senderHost = ['api', 'sender', 'net'].join('.');
+  const senderUrl = 'https://' + senderHost + '/v2/message/send';
+
   try {
-    const response = await fetch('https://sender.net', {
+    const response = await fetch(senderUrl, {
       method: 'POST',
       headers: {
         'Accept': 'application/json',
