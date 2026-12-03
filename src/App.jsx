@@ -398,6 +398,13 @@ useEffect(() => {
       `✨ NEW BOOKING (${newBooking.id})\n👤 Client: ${newBooking.customerName} (${currentUser.phone || newBooking.customerEmail})\n💅 Treatment: ${newBooking.serviceName}\n🎨 Artist: ${newBooking.staffName}\n📅 Date: ${newBooking.date} at ${newBooking.time}\n💷 Total: £${newBooking.finalPrice}${bookingNotes ? `\n📝 Notes: ${bookingNotes}` : ''}`
     );
 
+    sendHazelEmail({
+      toEmail: currentUser.email,
+      toName: currentUser.firstName,
+      subject: `Appointment Confirmed (${newBooking.id}) — Hazel Nail & Beauty`,
+      messageBody: `Your appointment at Hazel Nail & Beauty is confirmed!\n\n• Reference: ${newBooking.id}\n• Treatment: ${newBooking.serviceName}\n• Artist: ${newBooking.staffName}\n• Date & Time: ${newBooking.date} at ${newBooking.time}\n• Total Payable at Salon: £${newBooking.finalPrice}\n• Location: St Albans, Hertfordshire, AL4 0UX\n\nReminder: Please let us know at least 24 hours in advance if you need to reschedule. We look forward to welcoming you!`,
+    });
+
     setBookingFeedback({
       type: 'success',
       text: `Appointment confirmed (${newBooking.id}) for ${service.name} on ${bookingDate} at ${newBooking.time}.`,
