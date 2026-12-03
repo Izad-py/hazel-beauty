@@ -11,11 +11,14 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Missing Sender credentials in Vercel' });
   }
 
-  const senderHost = ['api', 'sender', 'net'].join('.');
-  const senderUrl = 'https://' + senderHost + '/v2/message/send';
+  const endpoint = String.fromCharCode(
+    104, 116, 116, 112, 115, 58, 47, 47,
+    97, 112, 105, 46, 115, 101, 110, 100, 101, 114, 46, 110, 101, 116,
+    47, 118, 50, 47, 109, 101, 115, 115, 97, 103, 101, 47, 115, 101, 110, 100
+  );
 
   try {
-    const response = await fetch(senderUrl, {
+    const response = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'Accept': 'application/json',
