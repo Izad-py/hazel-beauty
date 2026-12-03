@@ -8,7 +8,7 @@ export default async function handler(req, res) {
   const senderEmail = process.env.VITE_SENDER_EMAIL;
 
   if (!apiToken || !senderEmail) {
-    return res.status(500).json({ error: 'Missing Sender credentials' });
+    return res.status(500).json({ error: 'Missing Sender credentials in Vercel' });
   }
 
   try {
@@ -28,7 +28,10 @@ export default async function handler(req, res) {
     });
 
     const data = await response.json();
-    return res.status(response.status).json(data);
+    if (!response.ok) {
+      return res.status(response.status).json({ error: JSON.stringify(data) });
+    }
+    return res.status(200).json({ success: true, data });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
