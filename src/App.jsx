@@ -13,7 +13,7 @@ import {
 } from './data/hazelData';
 
 const STORAGE_KEYS = {
-  SERVICES: 'webhazel_services_v6',
+  SERVICES: 'webhazel_services_v8',
   BOOKINGS: 'webhazel_bookings_v1',
   USERS: 'webhazel_users_v1',
   CURRENT_USER: 'webhazel_session_v1',
